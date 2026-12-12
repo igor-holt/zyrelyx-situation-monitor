@@ -1,0 +1,5 @@
+name = "zyrelyx-situation-monitor"
+main = "worker/index.mjs"
+compatibility_date = "2025-03-07"
+workers_dev = true
+preview_urls = false
