@@ -58,3 +58,29 @@ test('an upstream error returns a hold without private exception details', async
   assert.equal(result.reason, 'situation unavailable');
   assert.ok(!('error' in result));
 });
+
+test('service binding receives only the fixed public feed GET without caller credentials', async () => {
+  const seen = [];
+  const env = { SITUATION_FEED: { async fetch(req) {
+    seen.push([req.url, req.method, req.headers.get('authorization'), req.headers.get('cookie')]);
+    return Response.json({ macro: { score: 90 } });
+  } } };
+  const req = new Request('https://demo.example/api/decision?capability=web-search', {
+    headers: { authorization: 'example', cookie: 'test=123' },
+  });
+  const result = await (await createApp().fetch(req, env)).json();
+  assert.deepEqual(seen, [['https://crosswalk-bridge.invariantx.workers.dev/situation', 'GET', null, null]]);
+  assert.equal(result.action, 'hold');
+  assert.equal(result.score, 90);
+});
+
+test('redirects from the feed are never followed', async () => {
+  const env = { SITUATION_FEED: { async fetch(req) {
+    assert.equal(req.redirect, 'manual');
+    return Response.redirect('https://example.org/login', 302);
+  } } };
+  const result = await (await createApp().fetch(request('/api/decision'), env)).json();
+  assert.equal(result.action, 'hold');
+  assert.equal(result.upstreamStatus, 302);
+  assert.equal(result.reason, 'situation unavailable');
+});

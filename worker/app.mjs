@@ -23,7 +23,7 @@ export function createApp({ read, now = Date.now } = {}) {
   ]));
   const recent = new Map();
   return {
-    async fetch(request) {
+    async fetch(request, env = {}) {
       if (request.method !== 'GET' && request.method !== 'HEAD') {
         return new Response(null, { status: 405, headers: { ...headers, Allow: 'GET, HEAD' } });
       }
@@ -45,9 +45,16 @@ export function createApp({ read, now = Date.now } = {}) {
       const cached = recent.get(capability);
       if (cached && now() < cached.expires) return json(cached.body);
 
-      const result = await poll();
+      const result = await poll(env.SITUATION_FEED);
       // Keep exception details out of the public API.
-      const { error, ...decision } = result;
+      const { error, failure, ...decision } = result;
+      if (error && /^HTTP [1-5][0-9]{2}$/.test(error)) decision.upstreamStatus = Number(error.slice(5));
+      if (error && !decision.upstreamStatus) {
+        decision.issue = ({
+          SyntaxError: 'invalid JSON', TypeError: 'request failed', AbortError: 'timeout',
+          ReferenceError: 'runtime', RangeError: 'invalid range',
+        })[failure] ?? 'upstream read failed';
+      }
       const checked = now();
       const body = { ...decision, checkedAt: new Date(checked).toISOString() };
       const expires = Math.min(checked + (error ? 10_000 : 60_000),

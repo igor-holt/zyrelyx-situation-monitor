@@ -75,6 +75,11 @@ and wraps the [decision engine](agent/monitor.mjs). To test packaging
 with Wrangler 4, run `wrangler deploy --dry-run`. Use a unique Worker
 name in `wrangler.toml` before deploying your own instance.
 
+The hosted demo uses a [Cloudflare service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/http/)
+to read the public feed. The code builds a fresh GET request for the fixed
+`/situation` path and forwards no visitor headers. When deploying in another
+account, remove the `[[services]]` block to use the public HTTPS endpoint.
+
 The public situation feed is an external dependency. Its underlying
 Worker infrastructure, D1 storage, spread collection and settlement
 tracking predate December 2026. Project records date CoinMarketCap

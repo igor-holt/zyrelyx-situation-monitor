@@ -3,3 +3,9 @@ main = "worker/index.mjs"
 compatibility_date = "2025-03-07"
 workers_dev = true
 preview_urls = false
+compatibility_flags = ["global_fetch_strictly_public"]
+
+# For a separate account, omit this optional service binding to use the public feed.
+[[services]]
+binding = "SITUATION_FEED"
+service = "crosswalk-bridge"

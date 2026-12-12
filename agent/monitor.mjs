@@ -14,13 +14,22 @@ export function decide(score, offers, threshold = 70) {
     : { action: 'hold', reason: 'no explicitly live priced offer' };
 }
 
-async function readJson(url) {
-  const response = await fetch(url, {
-    method: 'GET', redirect: 'error', signal: AbortSignal.timeout(10_000),
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) throw new Error('HTTP ' + response.status);
-  return response.json();
+async function readJson(url, feed) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const request = new Request(String(url), {
+      method: 'GET', redirect: 'manual', signal: controller.signal,
+      headers: { Accept: 'application/json' },
+    });
+    const response = feed && String(url) === situationUrl
+      ? await feed.fetch(request)
+      : await fetch(request);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    return await response.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 const pageLimit = 200;
@@ -93,11 +102,11 @@ export function createMonitor({ capability, threshold = 70, read = readJson, now
     throw new Error('Threshold must be between 0 and 100');
   }
   let previousAlert;
-  return async function poll() {
+  return async function poll(feed) {
     let context = { capability };
     let phase = 'situation';
     try {
-      const snapshot = await read(situationUrl);
+      const snapshot = await read(situationUrl, feed);
       const score = headwind(snapshot?.macro);
       const spread = snapshot?.spreads?.find(row => row.slug === capability);
       const alertId = currentAlert(snapshot, spread, capability, now());
@@ -115,7 +124,7 @@ export function createMonitor({ capability, threshold = 70, read = readJson, now
       }
       return { ...context, ...result };
     } catch (error) {
-      return { ...context, action: 'hold', reason: phase + ' unavailable', error: error.message };
+      return { ...context, action: 'hold', reason: phase + ' unavailable', error: error.message, failure: error.name };
     }
   };
 }
