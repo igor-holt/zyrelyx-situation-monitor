@@ -1,14 +1,22 @@
 const situationUrl = 'https://crosswalk-bridge.invariantx.workers.dev/situation';
 const roundhouseBase = 'https://api.roundhouseai.io/v0/unified/';
 
-export function decide(score, offers, threshold = 70) {
+export const POLICY_ID = 'SM-POLICY-001';
+export const DEFAULT_THRESHOLD = 70;
+
+export function decide(score, offers, threshold = DEFAULT_THRESHOLD) {
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) {
+    return { action: 'hold', reason: 'invalid threshold' };
+  }
   if (!Number.isFinite(score) || score < 0 || score > 100 || score >= threshold) {
     return { action: 'hold', reason: 'headwind high or unavailable', score: score ?? null };
   }
+  if (!Array.isArray(offers)) return { action: 'hold', reason: 'invalid offer collection' };
   const cheapest = offers
     .filter(offer => offer?.live === true && typeof offer.provider === 'string' &&
       offer.provider.trim() && Number.isFinite(offer.price) && offer.price >= 0)
-    .sort((left, right) => left.price - right.price)[0];
+    .sort((left, right) => left.price - right.price ||
+      (left.provider < right.provider ? -1 : left.provider > right.provider ? 1 : 0))[0];
   return cheapest
     ? { action: 'route', provider: cheapest.provider, price: cheapest.price }
     : { action: 'hold', reason: 'no explicitly live priced offer' };
@@ -39,8 +47,9 @@ function headwind(macro) {
   const score = macro?.score;
   if (!Number.isFinite(score) || score < 0 || score > 100) return null;
   // The recovered Worker also writes zero when there is no usable score.
-  if (score === 0 && (macro.source !== 'computed' ||
-      !Object.values(macro.components ?? {}).some(Number.isFinite))) return null;
+  if (score === 0 && (macro.source !== 'computed' || !macro.components ||
+      typeof macro.components !== 'object' || Array.isArray(macro.components) ||
+      !Object.values(macro.components).some(Number.isFinite))) return null;
   return score;
 }
 
@@ -94,7 +103,7 @@ async function selectRoute(capability, read, now, score, threshold) {
   return { ...choice, ...evidence, basis: 'catalog-wide live price ranking' };
 }
 
-export function createMonitor({ capability, threshold = 70, read = readJson, now = Date.now }) {
+export function createMonitor({ capability, threshold = DEFAULT_THRESHOLD, read = readJson, now = Date.now }) {
   if (typeof capability !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(capability)) {
     throw new Error('Invalid capability');
   }
@@ -103,7 +112,7 @@ export function createMonitor({ capability, threshold = 70, read = readJson, now
   }
   let previousAlert;
   return async function poll(feed) {
-    let context = { capability };
+    let context = { capability, policyId: POLICY_ID, threshold };
     let phase = 'situation';
     try {
       const snapshot = await read(situationUrl, feed);
@@ -111,7 +120,7 @@ export function createMonitor({ capability, threshold = 70, read = readJson, now
       const spread = snapshot?.spreads?.find(row => row.slug === capability);
       const alertId = currentAlert(snapshot, spread, capability, now());
       const trigger = alertId && alertId !== previousAlert ? 'spread_compressed' : 'poll';
-      context = { capability, trigger, score, cheapestPriced: spread?.min ?? null,
+      context = { ...context, trigger, score, cheapestPriced: spread?.min ?? null,
         observedSpot: spread?.spot ?? null };
       if (score === null || score >= threshold) return { ...context, ...decide(score, [], threshold) };
       phase = 'offer directory';
@@ -124,7 +133,7 @@ export function createMonitor({ capability, threshold = 70, read = readJson, now
       }
       return { ...context, ...result };
     } catch (error) {
-      return { ...context, action: 'hold', reason: phase + ' unavailable', error: error.message, failure: error.name };
+      return { ...context, action: 'hold', reason: phase + ' unavailable', error: error?.message ?? 'upstream read failed', failure: error?.name ?? 'Error' };
     }
   };
 }
