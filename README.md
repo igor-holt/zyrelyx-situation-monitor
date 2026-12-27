@@ -26,12 +26,14 @@ the CLI cutoff. A failed fetch yields a hold, so inspect the JSON action.
 
 1. The agent reads the [situation feed](https://crosswalk-bridge.invariantx.workers.dev/situation).
    A score at or above 70 on the 0–100 scale, a missing score or a zero
-   without supporting computed inputs produces a hold. The numeric cutoff
+   without supporting computed inputs produces a hold. The owner-ratified SM-POLICY-001 numeric cutoff
    is a policy choice independent of the feed's regime label. The public
    feed does not timestamp its macro score, so its age is unknown.
 2. For an eligible score, the agent looks for the lowest nonnegative
    numeric USDC price with a resource and an explicit live flag. A directory
-   probe cannot guarantee that a provider will execute a request.
+   probe cannot guarantee that a provider will execute a request. Equal-price
+   candidates use lexicographic resource order within the available candidate
+   set; a capped ranking cannot prove global tie determinism.
 3. [Roundhouse](https://roundhouseai.io/docs/api/openapi.json) caps a
    directory page at 200 offers. If more exist, the agent checks a
    [live-only ranking](https://roundhouseai.io/docs/guides/price-and-pick-a-service)
@@ -67,6 +69,16 @@ The API defaults to `llm-completion`. It also supports `wallet-risk`,
 and `crypto-spot-price`. Only GET and HEAD are accepted. The Worker runs
 on demand and reuses completed decisions for up to 60 seconds within an
 isolate. It has no database, credentials or scheduled background jobs.
+
+## Reconciliation and provenance
+
+SM-POLICY-001 ratifies this standalone engine as the authoritative read-only
+recommendation implementation. The separate Python observer evaluates macro
+eligibility only. The original standalone monitor blob was present at
+December 12 commit `9cf0b18cee65940da2b71fa45087a0f3956b5464`; the original
+Python entry was committed December 24 as
+`c249aa92458753d0d613534f3b762f9d236537bd`. Corrective changes are subsequent
+revisions, not claims of functionality in the original Python submission.
 
 ## Build and credits
 
